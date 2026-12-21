@@ -3,15 +3,18 @@ package si.sporthub.payments.services;
 
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
+import jakarta.transaction.Transactional;
 import si.sporthub.payments.persistence.PaymentRecord;
 import si.sporthub.payments.persistence.PaymentRepository;
 import si.sporthub.payments.persistence.PaymentStatus;
 
+import java.beans.Transient;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+
 
 @ApplicationScoped
 public class PaymentService {
@@ -23,6 +26,7 @@ public class PaymentService {
         this.paymentRepository = paymentRepository;
     }
 
+    @Transactional
     public PaymentRecord createPayment(
             UUID idempotencyKey,
             UUID reservationId,
@@ -63,7 +67,7 @@ public class PaymentService {
                 .orElseThrow(() -> new PaymentNotFoundException(id));
     }
 
-    public PaymentPageRecord listPayments(int limit, String after, PaymentStatus paymentStatus) {
+    public PaymentPageResult listPayments(int limit, String after, PaymentStatus paymentStatus) {
         List<PaymentRecord> all = paymentRepository.findAll(paymentStatus);
 
         int startIdx = 0;
@@ -79,9 +83,10 @@ public class PaymentService {
         int endIdx = Math.min(startIdx + limit, all.size());
         List<PaymentRecord> page = all.subList(startIdx, endIdx);
         String nextCursor = endIdx < all.size() ? page.getLast().id().toString() : null;
-        return new PaymentPageRecord(page, nextCursor);
+        return new PaymentPageResult(page, nextCursor);
     }
 
+    @Transactional
     public PaymentRecord handleWebhook(UUID paymentId, String providerTxId, PaymentStatus paymentStatus) {
         PaymentRecord current = getPayment(paymentId);
 
