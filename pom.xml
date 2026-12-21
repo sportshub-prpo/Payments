@@ -21,13 +21,15 @@
         <maven.compiler.release>25</maven.compiler.release> <!-- tells java to compile for 25-->
         <quarkus.platform.group-id>io.quarkus.platform</quarkus.platform.group-id>
         <quarkus.platform.artifact-id>quarkus-bom</quarkus.platform.artifact-id>
-        <quarkus.platform.version>3.27.2</quarkus.platform.version> <!-- versoin numbers-->
+        <quarkus.platform.version>3.27.6.1</quarkus.platform.version> <!-- versoin numbers-->
         <jandex.plugin.version>3.2.7</jandex.plugin.version>
         <openapi.generator.version>7.17.0</openapi.generator.version>
+        <mapstruct.version>1.6.3</mapstruct.version>
     </properties>
 
     <dependencyManagement>
         <dependencies>
+
             <dependency>
                 <groupId>${quarkus.platform.group-id}</groupId>
                 <artifactId>${quarkus.platform.artifact-id}</artifactId>

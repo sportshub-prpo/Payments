@@ -4,4 +4,4 @@ import si.sporthub.payments.persistence.PaymentRecord;
 
 import java.util.List;
 
-public record PaymentPageRecord(List<PaymentRecord> items, String nextCursor) {}
+public record PaymentPageResult(List<PaymentRecord> items, String nextCursor) {}

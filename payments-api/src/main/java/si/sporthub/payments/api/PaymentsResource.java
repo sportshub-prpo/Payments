@@ -9,7 +9,7 @@ import si.sporthub.payments.api.generated.model.*;
 import si.sporthub.payments.persistence.PaymentRecord;
 import si.sporthub.payments.services.PaymentConflictException;
 import si.sporthub.payments.services.PaymentNotFoundException;
-import si.sporthub.payments.services.PaymentPageRecord;
+import si.sporthub.payments.services.PaymentPageResult;
 import si.sporthub.payments.services.PaymentService;
 
 import java.math.BigDecimal;
@@ -21,13 +21,17 @@ import java.util.UUID;
 @ApplicationScoped
 public class PaymentsResource implements PaymentsApi {
 
+    private final PaymentMapper paymentMapper;
     private final PaymentService paymentService;
     private static final UUID TEST_USER_ID = UUID.fromString("00000000-0000-0000-0000-000000000001");
 
     @Inject
-    public PaymentsResource(PaymentService paymentService){
+    public PaymentsResource(PaymentService paymentService, PaymentMapper paymentMapper) {
+
         this.paymentService = paymentService;
+        this.paymentMapper = paymentMapper;
     }
+
 
     @Override
     public Response createPayment(UUID idempotencyKey, CreatePaymentRequest request){
@@ -40,7 +44,7 @@ public class PaymentsResource implements PaymentsApi {
                     TEST_USER_ID,
                     new BigDecimal(request.getAmount()),
                     request.getCurrency());
-            Payment paymentDto = toDto(paymentRecord);
+            Payment paymentDto = paymentMapper.toDto(paymentRecord);
             return Response.created(URI.create("/v1/payments/" + paymentDto.getId()))
                     .entity(paymentDto)
                     .build();
@@ -51,19 +55,6 @@ public class PaymentsResource implements PaymentsApi {
 
     }
 
-    private Payment toDto(PaymentRecord paymentRecord){
-        Payment dto = new Payment();
-        dto.setId(paymentRecord.id());
-        dto.setUserId(paymentRecord.userId());
-        dto.setReservationId(paymentRecord.reservationId());
-        dto.setProviderTxId(paymentRecord.providerTxId());
-        dto.setStatus(PaymentStatus.valueOf(paymentRecord.status().name()));
-        dto.setAmount(paymentRecord.amount().toPlainString());
-        dto.setCurrency(paymentRecord.currency());
-        dto.setCreatedAt(paymentRecord.createdAt());
-        return dto;
-
-    }
 
     private Response problem(Response.Status status, String title, String message, String instance){
         Problem problem = new Problem();
@@ -80,7 +71,7 @@ public class PaymentsResource implements PaymentsApi {
     public Response getPayment(UUID id) {
 
         try{
-            Payment payment = toDto(paymentService.getPayment(id));
+            Payment payment = paymentMapper.toDto(paymentService.getPayment(id));
             return Response.ok().entity(payment).build();
         } catch (PaymentNotFoundException e){
             return problem(Response.Status.NOT_FOUND, "Payment not found", e.getMessage(), "/v1/payments/" + id);
@@ -95,15 +86,15 @@ public class PaymentsResource implements PaymentsApi {
                 status != null ?
                 si.sporthub.payments.persistence.PaymentStatus.valueOf(status.name()) :
                 null; // ts maybe chaging
-        PaymentPageRecord paymentPageRecord = paymentService.listPayments(
+        PaymentPageResult paymentPageResult = paymentService.listPayments(
                 limit,
                 after,
                 passedStatus);
 
-        List<Payment> items = paymentPageRecord.items().stream().map(this::toDto).toList();
+        List<Payment> items = paymentPageResult.items().stream().map(paymentMapper::toDto).toList();
         PaymentPage paymentPage = new PaymentPage();
         paymentPage.setItems(items);
-        paymentPage.setNextCursor(paymentPageRecord.nextCursor());
+        paymentPage.setNextCursor(paymentPageResult.nextCursor());
         return Response.ok(paymentPage).build();
 
     }
