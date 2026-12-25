@@ -1,9 +1,9 @@
 package si.sporthub.payments.persistence;
 
+import io.quarkus.hibernate.orm.panache.PanacheRepositoryBase;
+import io.quarkus.panache.common.Sort;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
-import jakarta.persistence.EntityManager;
-import jakarta.persistence.TypedQuery;
 
 import java.util.List;
 import java.util.Optional;
@@ -12,29 +12,23 @@ import java.util.UUID;
 @ApplicationScoped
 public class JpaPaymentRepository implements PaymentRepository {
 
-    private final EntityManager em;
+    private final PaymentPanacheRepository panache;
 
     @Inject
-    public JpaPaymentRepository(EntityManager em) {
-        this.em = em;
+    public JpaPaymentRepository(PaymentPanacheRepository panache) {
+        this.panache = panache;
     }
 
     @Override
     public PaymentRecord save(PaymentRecord payment) {
-        PaymentEntity existing = em.find(PaymentEntity.class, payment.id());
+        PaymentEntity existing = panache.findById(payment.id());
         if (existing == null) {
             PaymentEntity entity = new PaymentEntity(
-                    payment.id(),
-                    payment.reservationId(),
-                    payment.userId(),
-                    payment.amount(),
-                    payment.currency(),
-                    payment.status(),
-                    payment.providerTxId(),
-                    payment.idempotencyKey(),
-                    payment.createdAt()
+                    payment.id(), payment.reservationId(), payment.userId(),
+                    payment.amount(), payment.currency(), payment.status(),
+                    payment.providerTxId(), payment.idempotencyKey(), payment.createdAt()
             );
-            em.persist(entity);
+            panache.persist(entity);
             return toRecord(entity);
         }
         existing.setStatus(payment.status());
@@ -44,44 +38,34 @@ public class JpaPaymentRepository implements PaymentRepository {
 
     @Override
     public Optional<PaymentRecord> findById(UUID id) {
-        return Optional.ofNullable(em.find(PaymentEntity.class, id))
-                .map(this::toRecord);
+        return panache.findByIdOptional(id).map(this::toRecord);
     }
 
     @Override
     public Optional<PaymentRecord> findByIdempotencyKey(UUID idempotencyKey) {
-        List<PaymentEntity> results = em.createQuery(
-                        "SELECT p FROM PaymentEntity p WHERE p.idempotencyKey = :key",
-                        PaymentEntity.class)
-                .setParameter("key", idempotencyKey)
-                .getResultList();
-        return results.stream().findFirst().map(this::toRecord);
+        return panache.find("idempotencyKey", idempotencyKey)
+                .firstResultOptional()
+                .map(this::toRecord);
     }
 
     @Override
     public List<PaymentRecord> findAll(PaymentStatus statusFilter) {
-        String jpql = statusFilter == null
-                ? "SELECT p FROM PaymentEntity p ORDER BY p.createdAt, p.id"
-                : "SELECT p FROM PaymentEntity p WHERE p.status = :status ORDER BY p.createdAt, p.id";
-
-        TypedQuery<PaymentEntity> query = em.createQuery(jpql, PaymentEntity.class);
-        if (statusFilter != null) {
-            query.setParameter("status", statusFilter);
-        }
-        return query.getResultList().stream().map(this::toRecord).toList();
+        Sort sort = Sort.by("createdAt").and("id");
+        List<PaymentEntity> entities = statusFilter == null
+                ? panache.listAll(sort)
+                : panache.list("status", sort, statusFilter);
+        return entities.stream().map(this::toRecord).toList();
     }
 
     private PaymentRecord toRecord(PaymentEntity e) {
         return new PaymentRecord(
-                e.getId(),
-                e.getReservationId(),
-                e.getUserId(),
-                e.getAmount(),
-                e.getCurrency(),
-                e.getStatus(),
-                e.getProviderTxId(),
-                e.getIdempotencyKey(),
-                e.getCreatedAt()
+                e.getId(), e.getReservationId(), e.getUserId(), e.getAmount(),
+                e.getCurrency(), e.getStatus(), e.getProviderTxId(),
+                e.getIdempotencyKey(), e.getCreatedAt()
         );
+    }
+
+    @ApplicationScoped
+    public static class PaymentPanacheRepository implements PanacheRepositoryBase<PaymentEntity, UUID> {
     }
 }
