@@ -7,6 +7,7 @@ import jakarta.ws.rs.core.Response;
 import si.sporthub.payments.api.generated.WebhooksApi;
 import si.sporthub.payments.api.generated.model.PaymentWebhookRequest;
 import si.sporthub.payments.api.generated.model.Problem;
+import si.sporthub.payments.persistence.PaymentRecord;
 import si.sporthub.payments.persistence.PaymentStatus;
 import si.sporthub.payments.services.PaymentConflictException;
 import si.sporthub.payments.services.PaymentNotFoundException;
@@ -19,17 +20,21 @@ import java.net.URI;
 public class WebhooksResource implements WebhooksApi {
 
     private final PaymentService paymentService;
+    private final PaymentEventPublisher paymentEventPublisher;
 
     @Inject
-    public WebhooksResource(PaymentService paymentService) {
+    public WebhooksResource(PaymentService paymentService, PaymentEventPublisher paymentEventPublisher) {
         this.paymentService = paymentService;
+        this.paymentEventPublisher = paymentEventPublisher;
     }
 
     @Override
     public Response handlePaymentWebhook(String xWebhookSignature, PaymentWebhookRequest request) {
         try {
             PaymentStatus newStatus = PaymentStatus.valueOf(request.getStatus().name());
-            paymentService.handleWebhook(request.getPaymentId(), request.getProviderTxId(), newStatus);
+            PaymentRecord updated = paymentService.handleWebhook(
+                    request.getPaymentId(), request.getProviderTxId(), newStatus);
+            paymentEventPublisher.publish(updated, request.getReason());
             return Response.noContent().build();
         } catch (PaymentNotFoundException e) {
             return problem(Response.Status.NOT_FOUND, "Payment not found", e.getMessage());
